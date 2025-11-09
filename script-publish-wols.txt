@@ -1,0 +1,81 @@
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  /*** CONFIGURATION ***/
+  const videoId = ""; // YouTube video ID
+  const placeholderText = "Coming Soon…";
+  const transcriptHTML = ` Live Now `;
+  const startTimeIST = "15:00"; // 3 PM India time
+  const checkInterval = 1 * 60 * 1000; // 5 minutes
+
+  // Optional: skip certain slugs if needed
+  const skipPosts = [];
+
+  /*** HELPERS ***/
+  function getISTDate() {
+    const nowUTC = new Date();
+    return new Date(nowUTC.getTime() + 5.5 * 60 * 60 * 1000); // +5:30 offset
+  }
+
+  function getCurrentSlug() {
+    return window.location.pathname.replace(/^\/|\/$/g, "");
+  }
+
+  /*** SKIP CHECK (optional) ***/
+  const currentSlug = getCurrentSlug();
+  if (skipPosts.some(slug => currentSlug.includes(slug))) {
+    console.log("✅ This post is already updated. Skipping checks.");
+    return;
+  }
+
+  /*** SAFE TEXT REPLACEMENT ***/
+  function replaceTextSafe(findText, newHTML) {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null, false);
+    const nodesToChange = [];
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      if (node.nodeValue.includes(findText)) {
+        nodesToChange.push(node);
+      }
+    }
+
+    nodesToChange.forEach(node => {
+      const container = document.createElement("span");
+      container.innerHTML = node.nodeValue.replace(findText, newHTML);
+      node.parentNode.replaceChild(container, node);
+    });
+  }
+
+  /*** MAIN FUNCTION ***/
+  async function checkYouTube() {
+    const oEmbedUrl = `https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${videoId}&format=json`;
+    try {
+      const res = await fetch(oEmbedUrl);
+      if (!res.ok) throw new Error("Video not public yet");
+      await res.json();
+
+      replaceTextSafe(placeholderText, transcriptHTML);
+      console.log("✅ Video is live — transcript inserted, stopping checks.");
+      clearInterval(intervalId);
+    } catch (err) {
+      console.log("⏳ Video not yet public — will retry in 1 minutes.");
+    }
+  }
+
+  /*** TIME SCHEDULER ***/
+  function startChecking() {
+    const nowIST = getISTDate();
+    const [hours, minutes] = startTimeIST.split(":").map(Number);
+    if (nowIST.getHours() > hours || (nowIST.getHours() === hours && nowIST.getMinutes() >= minutes)) {
+      console.log("🕒 3 PM IST reached — starting video checks...");
+      checkYouTube();
+      intervalId = setInterval(checkYouTube, checkInterval);
+    } else {
+      console.log("⏰ Waiting until 3 PM IST to start checking...");
+      setTimeout(startChecking, 60 * 1000); // recheck every minute
+    }
+  }
+
+  let intervalId;
+  startChecking();
+});
+</script>

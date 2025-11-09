@@ -1,0 +1,93 @@
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  /*** CONFIGURATION ***/
+  const videoId = ""; // YouTube video ID
+  const placeholderText = "Transcript coming soon…";
+  const transcriptHTML = ` Live Now `;
+
+  const startTimeIST = "15:00"; // 3 PM IST
+  const checkInterval = 5 * 60 * 1000; // 5 minutes
+  const skipPosts = [
+    "do-you-find-solution-focused-brief-therapy-challenging-heres-why"
+  ]; // Slugs to skip
+
+  /*** HELPERS ***/
+  function getISTDate() {
+    const nowUTC = new Date();
+    return new Date(nowUTC.getTime() + 5.5 * 60 * 60 * 1000); // +5:30 offset
+  }
+
+  function getCurrentSlug() {
+    return window.location.pathname.replace(/^\/|\/$/g, "");
+  }
+
+  /*** SKIP LOGIC ***/
+  const currentSlug = getCurrentSlug();
+  if (skipPosts.some(slug => currentSlug.includes(slug))) {
+    console.log("✅ This post is excluded from updates. Skipping checks.");
+    return;
+  }
+
+  // Skip if same video ID already processed
+  const savedVideoId = localStorage.getItem("videoUpdatedId");
+  if (savedVideoId === videoId) {
+    console.log("✅ This video has already been processed. Skipping checks.");
+    return;
+  }
+
+  /*** TEXT REPLACEMENT ***/
+  function replaceTextSafe(findText, newHTML) {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null, false);
+    const nodesToChange = [];
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      if (node.nodeValue.includes(findText)) {
+        nodesToChange.push(node);
+      }
+    }
+
+    nodesToChange.forEach(node => {
+      const div = document.createElement("div");
+      div.innerHTML = node.nodeValue.replace(findText, newHTML);
+      node.parentNode.replaceChild(div, node);
+    });
+  }
+
+  /*** MAIN CHECK FUNCTION ***/
+  async function checkYouTube() {
+    const oEmbedUrl = `https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${videoId}&format=json`;
+    try {
+      const res = await fetch(oEmbedUrl);
+      if (!res.ok) throw new Error("Video not public yet");
+
+      // ✅ Replace placeholder text
+      replaceTextSafe(placeholderText, transcriptHTML);
+
+      console.log("✅ Video is public. Transcript inserted successfully.");
+      clearInterval(intervalId);
+
+      // Save the video ID to localStorage
+      localStorage.setItem("videoUpdatedId", videoId);
+    } catch (err) {
+      console.log("⏳ Video not yet public. Will recheck in 5 minutes.");
+    }
+  }
+
+  /*** TIME-BASED START ***/
+  function startChecking() {
+    const nowIST = getISTDate();
+    const [hours, minutes] = startTimeIST.split(":").map(Number);
+    if (nowIST.getHours() > hours || (nowIST.getHours() === hours && nowIST.getMinutes() >= minutes)) {
+      console.log("🕒 3 PM IST reached. Starting YouTube check...");
+      checkYouTube();
+      intervalId = setInterval(checkYouTube, checkInterval);
+    } else {
+      console.log("⏰ Waiting until 3 PM IST to begin...");
+      setTimeout(startChecking, 60 * 1000); // recheck every minute
+    }
+  }
+
+  let intervalId;
+  startChecking();
+});
+</script>
